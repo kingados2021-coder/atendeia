@@ -304,7 +304,48 @@ say(`Entendi! Posso ajudar com ${L(k.svc.slice(0,3))}, horários ou ${k.act}. Se
 const ch=$("#chips");Object.keys(T).forEach((key,i)=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=T[key].n;b.setAttribute("aria-pressed",i==0);
 b.onclick=()=>{$$(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));start(key)};ch.append(b)});
 start("salao");
-$("#cf").onsubmit=e=>{e.preventDefault();const i=$("#ci");send(i.value);i.value=""};
+
+$("#cf").onsubmit = async e => {
+  e.preventDefault();
+
+  const i = $("#ci");
+  const message = i.value.trim();
+
+  if (!message || busy) return;
+
+  i.value = "";
+  add(message, "u");
+  busy = 1;
+  Q.innerHTML = "";
+
+  const typing = add("Pensando...", "b");
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Erro na IA");
+    }
+
+    typing.textContent = data.reply ||
+      "Não consegui gerar uma resposta.";
+  } catch (error) {
+    typing.textContent =
+      "Não consegui conectar à inteligência artificial. Tente novamente.";
+  } finally {
+    busy = 0;
+    MS.scrollTop = MS.scrollHeight;
+  }
+};
+
 
 /* Contratação e formulário */
 $("#buy").addEventListener("click",()=>{$("#lead").elements.mensagem.value="Tenho interesse no plano AtendeIA Business."});
