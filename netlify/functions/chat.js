@@ -16,74 +16,43 @@ function send(statusCode, data) {
   };
 }
 
-async function checkLimit(visitor) {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  const script = `
-    local count = tonumber(redis.call("GET", KEYS[1]) or "0")
-    local total = tonumber(redis.call("GET", KEYS[2]) or "0")
-
-    if count >= tonumber(ARGV[1]) then
-      return {0, count, "VISITOR_LIMIT"}
-    end
-
-    if total >= tonumber(ARGV[2]) then
-      return {0, count, "GLOBAL_LIMIT"}
-    end
-
-    count = redis.call("INCR", KEYS[1])
-    if count == 1 then
-      redis.call("EXPIRE", KEYS[1], tonumber(ARGV[3]))
-    end
-
-    total = redis.call("INCR", KEYS[2])
-    if total == 1 then
-      redis.call("EXPIRE", KEYS[2], tonumber(ARGV[3]))
-    end
-
-    return {1, count, "OK"}
-  `;
-
-  const day = new Date().toISOString().slice(0, 10);
-
-  const command = [
-    "EVAL", script, "2",
-    "bella:user:" + visitor,
-    "bella:global:" + day,
-    String(DAILY_LIMIT),
-    String(GLOBAL_LIMIT),
-    String(DAY)
-  ];
-
-  const response = await fetch(
-    url.replace(/\/$/, "") + "/pipeline",
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify([command])
+// A single strongly consistent record keeps both limits atomic across instances.
+// Stores only HMAC identifiers and counters; never raw IPs or conversations.
+async function checkLimit(visitor, event) {
+  const { connectLambda, getStore } = require("@netlify/blobs");
+  connectLambda(event);
+  const store = getStore({ name: "bella-demo-limits", consistency: "strong" });
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const now = Date.now();
+    const entry = await store.getWithMetadata("usage", { type: "json" });
+    const state = entry ? entry.data : { total: 0, expiresAt: now + DAY * 1000, visitors: {} };
+    if (!state || !Number.isInteger(state.total) || !Number.isFinite(state.expiresAt) ||
+        !state.visitors || typeof state.visitors !== "object") {
+      throw new Error("Invalid usage state");
     }
-  );
-
-  if (!response.ok) {
-    throw new Error("Redis unavailable");
+    for (const [id, usage] of Object.entries(state.visitors)) {
+      if (usage.expiresAt <= now) delete state.visitors[id];
+    }
+    if (state.expiresAt <= now) {
+      state.total = 0;
+      state.expiresAt = now + DAY * 1000;
+    }
+    const usage = state.visitors[visitor] || { used: 0, expiresAt: now + DAY * 1000 };
+    if (usage.used >= DAILY_LIMIT) {
+      return { allowed: false, used: usage.used, reason: "VISITOR_LIMIT" };
+    }
+    if (state.total >= GLOBAL_LIMIT) {
+      return { allowed: false, used: usage.used, reason: "GLOBAL_LIMIT" };
+    }
+    usage.used++;
+    state.visitors[visitor] = usage;
+    state.total++;
+    const result = await store.setJSON("usage", state,
+      entry ? { onlyIfMatch: entry.etag } : { onlyIfNew: true });
+    if (result.modified) return { allowed: true, used: usage.used, reason: "OK" };
   }
-
-  const result = await response.json();
-  const entry = result?.[0];
-
-  if (entry?.error || !Array.isArray(entry?.result)) {
-    throw new Error("Redis invalid response");
-  }
-
-  return {
-    allowed: Number(entry.result[0]) === 1,
-    used: Number(entry.result[1]),
-    reason: entry.result[2]
-  };
+  // Fail closed if competing requests prevent a safe reservation.
+  throw new Error("Usage reservation busy");
 }
 
 exports.handler = async (event) => {
@@ -92,14 +61,9 @@ exports.handler = async (event) => {
   }
 
   const apiKey = process.env.OPENAI_API_KEY;
-  const salt = process.env.ATENDEIA_VISITOR_SALT;
+  const salt = process.env.ATENDEIA_VISITOR_SALT || process.env.ATENDEIA_DEMO_TOKEN;
 
-  if (
-    !apiKey ||
-    !salt ||
-    !process.env.UPSTASH_REDIS_REST_URL ||
-    !process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
+  if (!apiKey || !salt) {
     return send(503, {
       error: "Demonstração temporariamente indisponível."
     });
@@ -142,7 +106,7 @@ exports.handler = async (event) => {
       .update(ip)
       .digest("hex");
 
-    const usage = await checkLimit(visitor);
+    const usage = await checkLimit(visitor, event);
 
     if (!usage.allowed) {
       return send(429, {
