@@ -146,7 +146,7 @@ footer{position:relative;z-index:1;text-align:center;color:var(--mut);font-size:
 <div id="msgs" aria-live="polite"></div><div id="quick"></div>
 <form class="inp" id="cf"><input id="ci" placeholder="Escreva uma mensagem" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar mensagem">↑</button></form>
 </div></div></div>
-<p class="note">Demonstração com respostas predefinidas, sem IA real conectada. Na versão contratada, o agente usa os dados e as regras da sua empresa.</p>
+<p class="note">Demonstração com IA real. Até 10 mensagens gratuitas por visitante a cada 24 horas. A integração com WhatsApp é configurada após a contratação.</p>
 </div></section>
 
 <section id="problema"><div class="wrap" id="prob">
@@ -279,75 +279,75 @@ addEventListener("scroll",()=>{if(!tk)tk=requestAnimationFrame(onScroll)},{passi
 const pr=$("#prob"),bd=$$(".badge");
 new IntersectionObserver(es=>es.forEach(e=>{const on=e.isIntersecting||e.boundingClientRect.top<0;pr.classList.toggle("solved",on);bd.forEach(b=>b.textContent=b.dataset[on?"b":"a"])}),{threshold:.4}).observe($("#solve"));
 
-/* Demonstração (simulada) */
-const T={
-salao:{n:"Salão de beleza",biz:"Studio Demo",svc:["corte","coloração","escova","manicure"],hr:"segunda a sábado, das 9h às 19h",act:"agendar um horário"},
-estetica:{n:"Clínica de estética",biz:"Clínica Demo",svc:["limpeza de pele","massagem","depilação","avaliação"],hr:"segunda a sexta, das 8h às 18h",act:"agendar uma avaliação"},
-loja:{n:"Loja de roupas",biz:"Loja Demo",svc:["lançamentos","vestidos","jeans","acessórios"],hr:"segunda a sábado, das 10h às 20h",act:"reservar uma peça"},
-rest:{n:"Restaurante",biz:"Restaurante Demo",svc:["almoço executivo","pratos à la carte","sobremesas","eventos"],hr:"todos os dias, das 11h às 23h",act:"reservar uma mesa"},
-serv:{n:"Prestador de serviços",biz:"Serviços Demo",svc:["visita técnica","manutenção","instalação","orçamento"],hr:"segunda a sexta, das 8h às 17h",act:"solicitar um orçamento"}};
-let k,st=0,nm="",busy=0;const MS=$("#msgs"),Q=$("#quick");
-const cap=s=>s[0].toUpperCase()+s.slice(1),L=a=>a.length>1?a.slice(0,-1).join(", ")+" e "+a[a.length-1]:a[0];
+/* Demonstração real da Bella — respostas geradas pela API */
+const SEGMENTOS=[
+  ["salao","Salão de beleza"],["estetica","Clínica de estética"],
+  ["loja","Loja de roupas"],["rest","Restaurante"],["serv","Prestador de serviços"]
+];
+const MS=$("#msgs"),Q=$("#quick"),CI=$("#ci"),CF=$("#cf");
+let segmento="salao",busy=false,historico=[];
 const add=(t,c)=>{const d=document.createElement("div");d.className="m "+c;d.textContent=t;MS.append(d);MS.scrollTop=MS.scrollHeight;return d};
-function say(t,qs=[]){busy=1;Q.innerHTML="";const ty=add("","b dots");ty.innerHTML="<span></span><span></span><span></span>";
-setTimeout(()=>{ty.className="m b";ty.textContent=t;MS.scrollTop=MS.scrollHeight;busy=0;qs.forEach(q=>{const b=document.createElement("button");b.type="button";b.textContent=q;b.onclick=()=>send(q);Q.append(b)})},reduce?0:650+t.length*7)}
-function start(key){k=T[key];st=0;busy=0;MS.innerHTML="";Q.innerHTML="";$("#bn").textContent=k.biz;
-say(`Olá! Sou a AtendeIA do ${k.biz} (demonstração). Posso falar sobre ${L(k.svc)}, tirar dúvidas e ${k.act}. Como posso ajudar?`,["Ver opções","Horários",cap(k.act)])}
-function send(t){t=t.trim();if(!t||busy||!k)return;add(t,"u");const l=t.toLowerCase();
-if(st==1){nm=t.split(" ")[0];st=2;return say(`Prazer, ${nm}! Qual dia e horário você prefere?`)}
-if(st==2){st=0;return say(`Pronto, ${nm}! Registrei sua solicitação: ${k.act}, ${t}. Uma pessoa da equipe confirma com você em seguida. Na versão real, isso chega organizado para o seu atendente.`,["Falar com atendente","Ver opções"])}
-if(/atendente|humano|pessoa/.test(l))return say("Claro! Vou encaminhar a conversa para um atendente humano, com o resumo do que você precisa.");
-if(/agend|marc|reserv|or[çc]amento|quero|dispon/.test(l)){st=1;return say(`Vamos lá! Para ${k.act}, qual é o seu nome?`)}
-if(/hor[aá]rio|aberto|funciona/.test(l))return say(`Atendemos ${k.hr}. Quer ${k.act}?`,[cap(k.act)]);
-if(/pre[çc]o|valor|quanto/.test(l))return say("Os valores ficam cadastrados no agente. Nesta demonstração não exibimos preços reais, mas posso registrar seu interesse.",[cap(k.act)]);
-if(/op[çc][õo]es|servi|card[áa]pio|oferec|fazem|pe[çc]a/.test(l))return say(`Trabalhamos com ${L(k.svc)}. Sobre qual você quer saber mais?`,k.svc.slice(0,3).map(cap));
-if(k.svc.some(s=>l.includes(s.split(" ")[0])))return say(`Ótima escolha! Posso ${k.act} agora mesmo, se quiser.`,[cap(k.act)]);
-say(`Entendi! Posso ajudar com ${L(k.svc.slice(0,3))}, horários ou ${k.act}. Se preferir, chamo um atendente.`,["Ver opções",cap(k.act)])}
-const ch=$("#chips");Object.keys(T).forEach((key,i)=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=T[key].n;b.setAttribute("aria-pressed",i==0);
-b.onclick=()=>{$$(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));start(key)};ch.append(b)});
-start("salao");
-
-$("#cf").onsubmit = async e => {
-  e.preventDefault();
-
-  const i = $("#ci");
-  const message = i.value.trim();
-
-  if (!message || busy) return;
-
-  i.value = "";
-  add(message, "u");
-  busy = 1;
-  Q.innerHTML = "";
-
-  const typing = add("Pensando...", "b");
-
-  try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ message })
+function quick(choices){
+  Q.replaceChildren();
+  choices.forEach(q=>{const b=document.createElement("button");b.type="button";b.textContent=q;b.onclick=()=>send(q);Q.append(b)});
+}
+function start(key){
+  if(busy)return;
+  segmento=key;historico=[];MS.replaceChildren();Q.replaceChildren();
+  $("#bn").textContent="Bella · AtendeIA";
+  add("Olá! Sou a Bella, consultora virtual da AtendeIA. Esta é uma demonstração real com inteligência artificial. Como posso ajudar sua empresa?","b");
+  quick(["Como funciona?","Quanto custa?","Quero uma proposta"]);
+}
+async function send(raw){
+  const message=String(raw||"").trim();
+  if(!message||busy)return;
+  busy=true;CI.disabled=true;CF.querySelector("button").disabled=true;
+  Q.replaceChildren();CI.value="";add(message,"u");
+  const typing=add("Bella está escrevendo...","b");
+  try{
+    const payload={
+      message,
+      history:[
+        {role:"user",content:"Meu segmento de interesse é: "+SEGMENTOS.find(x=>x[0]===segmento)[1]+"."},
+        ...historico.slice(-14)
+      ]
+    };
+    const response=await fetch("/api/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Erro na IA");
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Falha no atendimento ("+response.status+").");
+    const reply=typeof data.reply==="string"?data.reply.trim():"";
+    if(!reply)throw new Error("A IA não retornou uma resposta.");
+    typing.textContent=reply;
+    historico.push({role:"user",content:message},{role:"assistant",content:reply});
+    historico=historico.slice(-14);
+    if(typeof data.remaining==="number"&&data.remaining<=2){
+      add("Mensagens gratuitas restantes: "+data.remaining,"b");
     }
-
-    typing.textContent = data.reply ||
-      "Não consegui gerar uma resposta.";
-  } catch (error) {
-    typing.textContent =
-      "Não consegui conectar à inteligência artificial. Tente novamente.";
-  } finally {
-    busy = 0;
-    MS.scrollTop = MS.scrollHeight;
+  }catch(error){
+    typing.textContent=error.message||"Não foi possível conectar à Bella. Tente novamente.";
+    console.error("Bella:",error);
+  }finally{
+    busy=false;CI.disabled=false;CF.querySelector("button").disabled=false;
+    MS.scrollTop=MS.scrollHeight;
   }
-};
-
+}
+const ch=$("#chips");
+SEGMENTOS.forEach(([key,label],i)=>{
+  const btn=document.createElement("button");btn.type="button";btn.className="chip";
+  btn.textContent=label;btn.setAttribute("aria-pressed",i===0?"true":"false");
+  btn.onclick=()=>{
+    if(busy)return;
+    ch.querySelectorAll(".chip").forEach(el=>el.setAttribute("aria-pressed",el===btn?"true":"false"));
+    start(key);
+  };
+  ch.append(btn);
+});
+start("salao");
+CF.onsubmit=e=>{e.preventDefault();send(CI.value)};
 
 /* Contratação e formulário */
 $("#buy").addEventListener("click",()=>{$("#lead").elements.mensagem.value="Tenho interesse no plano AtendeIA Business."});
