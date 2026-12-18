@@ -158,8 +158,8 @@ async function handleEvent(event) {
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            model: "gpt-5-mini",
-            reasoning: { effort: "minimal" },
+            model: process.env.ATENDEIA_MODEL || "gpt-6-luna",
+            reasoning: { effort: "none" },
             text: { verbosity: "low" },
             instructions: `
 Você é Bella, consultora comercial virtual da AtendeIA.
