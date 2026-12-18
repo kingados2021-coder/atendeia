@@ -297,7 +297,9 @@ function start(key){
   if(busy)return;
   segmento=key;historico=[];MS.replaceChildren();Q.replaceChildren();
   $("#bn").textContent="Bella · AtendeIA";
-  add("Oi! Tudo bem? Me conta o que você gostaria de melhorar no atendimento da sua empresa.","b");
+  const hour=new Date().getHours();
+  const greeting=hour>=5&&hour<12?"Bom dia":hour>=12&&hour<18?"Boa tarde":"Boa noite";
+  add(greeting+"! Tudo bem? Me conta o que você gostaria de melhorar no atendimento da sua empresa.","b");
   quick(["Como funciona?","Quanto custa?","Quero uma proposta"]);
 }
 async function send(raw){
