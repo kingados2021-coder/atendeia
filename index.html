@@ -213,6 +213,7 @@ footer{position:relative;z-index:1;text-align:center;color:var(--mut);font-size:
 <footer>© 2026 AtendeIA. Todos os direitos reservados.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="/assets/response-pacing.js"></script>
 <script>
 const CFG={whatsapp:""}; // Número comercial com DDI e DDD, só dígitos. Ex.: "5511999999999"
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -304,7 +305,8 @@ async function send(raw){
   if(!message||busy)return;
   busy=true;CI.disabled=true;CF.querySelector("button").disabled=true;
   Q.replaceChildren();CI.value="";add(message,"u");
-  const typing=add("Bella está escrevendo...","b");
+  const startedAt=performance.now();
+  const typing=add("Bella está digitando…","b");
   try{
     const payload={
       message,
@@ -322,6 +324,7 @@ async function send(raw){
     if(!response.ok)throw new Error(data.error||"Falha no atendimento ("+response.status+").");
     const reply=typeof data.reply==="string"?data.reply.trim():"";
     if(!reply)throw new Error("A IA não retornou uma resposta.");
+    if(window.AtendeIAResponsePacing) await window.AtendeIAResponsePacing.waitForReply(reply,startedAt);
     typing.textContent=reply;
     historico.push({role:"user",content:message},{role:"assistant",content:reply});
     historico=historico.slice(-14);
